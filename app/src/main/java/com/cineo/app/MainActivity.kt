@@ -303,7 +303,16 @@ fun HomeScreen(vm: AppVm) {
     val favs = vm.favItems()
     var settings by remember { mutableStateOf(false) }
     if (settings) SettingsDialog(vm) { settings = false }
-    LazyColumn(Modifier.fillMaxSize()) {
+    var open by rememberSaveable { mutableStateOf<String?>(null) } // catégorie ouverte : "m" (films) ou "s" (séries) + id
+    val scroll = rememberLazyListState() // avant le return : on retrouve sa place en revenant
+    open?.let { o ->
+        val (cats, byCat) = if (o[0] == 'm') vm.movieCats to vm.moviesByCat else vm.seriesCats to vm.seriesByCat
+        cats.firstOrNull { it.id == o.drop(1) }?.let { c ->
+            CategoryScreen(vm, c.name, byCat[c.id].orEmpty()) { open = null }
+            return
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), scroll) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Logo(24); Spacer(Modifier.weight(1f))
@@ -326,8 +335,8 @@ fun HomeScreen(vm: AppVm) {
         because?.let { (src, list) -> item { PosterRow("Parce que vous avez regardé ${src.name}", list) { vm.detail = it } } }
         item { PosterRow("Films ajoutés récemment", recentMovies) { vm.detail = it } }
         item { PosterRow("Séries récentes", recentSeries) { vm.detail = it } }
-        items(vm.movieCats.take(10), key = { "m" + it.id }) { c -> PosterRow(c.name, vm.moviesByCat[c.id].orEmpty().shown()) { vm.detail = it } }
-        items(vm.seriesCats.take(10), key = { "s" + it.id }) { c -> PosterRow(c.name, vm.seriesByCat[c.id].orEmpty().shown()) { vm.detail = it } }
+        items(vm.movieCats.take(10), key = { "m" + it.id }) { c -> PosterRow(c.name, vm.moviesByCat[c.id].orEmpty().shown(), onTitleClick = { open = "m" + c.id }) { vm.detail = it } }
+        items(vm.seriesCats.take(10), key = { "s" + it.id }) { c -> PosterRow(c.name, vm.seriesByCat[c.id].orEmpty().shown(), onTitleClick = { open = "s" + c.id }) { vm.detail = it } }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }
@@ -450,21 +459,28 @@ fun LoadingLogo(modifier: Modifier = Modifier) {
 @Composable
 fun CatalogScreen(vm: AppVm, title: String, cats: List<Category>, byCat: Map<String, List<Item>>) {
     var open by rememberSaveable(title) { mutableStateOf<String?>(null) }
+    val scroll = rememberLazyListState() // avant le return : on retrouve sa place en revenant
     cats.firstOrNull { it.id == open }?.let { c ->
-        BackHandler { open = null }
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { open = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
-                Text(c.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            PosterGrid(byCat[c.id].orEmpty()) { vm.detail = it }
-        }
+        CategoryScreen(vm, c.name, byCat[c.id].orEmpty()) { open = null }
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), scroll) {
         item { Text(title, Modifier.statusBarsPadding().padding(16.dp, 12.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold) }
         items(cats, key = { it.id }) { c -> PosterRow(c.name, byCat[c.id].orEmpty(), onTitleClick = { open = c.id }) { vm.detail = it } }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** Tous les titres d'une catégorie, en grille (ouvert depuis l'Accueil, Films ou Séries). */
+@Composable
+fun CategoryScreen(vm: AppVm, title: String, list: List<Item>, onBack: () -> Unit) {
+    BackHandler(vm.detail == null, onBack)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        PosterGrid(list) { vm.detail = it }
     }
 }
 
